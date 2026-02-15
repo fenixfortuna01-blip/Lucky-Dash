@@ -64,7 +64,7 @@
         <div id="status-screen" class="game-text text-center p-6 bg-black/50 rounded-xl pointer-events-auto">
             <h1 class="text-5xl mb-4 text-orange-500">Lucky Dash: Codigo 10</h1>
             <p id="status-msg" class="mb-6 text-xl">¡Recoge 10 monedas y evita las cenizas oscuras!</p>
-            <button onclick="startGame()" class="bg-orange-600 hover:bg-orange-500 px-8 py-3 rounded-full text-xl transition-transform active:scale-95">
+            <button id="start-btn" onclick="startGame()" class="bg-orange-600 hover:bg-orange-500 px-8 py-3 rounded-full text-xl transition-transform active:scale-95">
                 ¡VOLAR!
             </button>
         </div>
@@ -95,7 +95,7 @@
         let particles = [];
         let enemies = [];
         let coins = [];
-        let animationId;
+        let animationId = null; // Para controlar el loop y evitar aceleración
 
         const player = {
             x: 50,
@@ -111,29 +111,38 @@
         function resize() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
-            player.y = canvas.height / 2;
-            player.targetY = player.y;
+            if (gameState === 'START') {
+                player.y = canvas.height / 2;
+                player.targetY = player.y;
+            }
         }
 
         window.addEventListener('resize', resize);
         resize();
 
-        // Controles
+        // Controles de ratón
         window.addEventListener('mousemove', (e) => {
             if (gameState === 'PLAYING') player.targetY = e.clientY;
         });
 
+        // Controles de toque optimizados
+        window.addEventListener('touchstart', (e) => {
+            if (gameState === 'PLAYING') {
+                player.targetY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
         window.addEventListener('touchmove', (e) => {
             if (gameState === 'PLAYING') {
                 player.targetY = e.touches[0].clientY;
-                e.preventDefault();
+                if (e.cancelable) e.preventDefault();
             }
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
             if (gameState === 'PLAYING') {
-                if (e.key === 'ArrowUp') player.targetY -= 40;
-                if (e.key === 'ArrowDown') player.targetY += 40;
+                if (e.key === 'ArrowUp') player.targetY -= 60;
+                if (e.key === 'ArrowDown') player.targetY += 60;
             }
         });
 
@@ -154,7 +163,7 @@
             }
             draw() {
                 ctx.fillStyle = this.color;
-                ctx.globalAlpha = this.life;
+                ctx.globalAlpha = Math.max(0, this.life);
                 ctx.beginPath();
                 ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
                 ctx.fill();
@@ -176,7 +185,6 @@
             }
             draw() {
                 if (this.type === 'COIN') {
-                    // Dibujar Moneda Dorada
                     ctx.fillStyle = '#fbbf24';
                     ctx.beginPath();
                     ctx.arc(this.x, this.y, this.width/2, 0, Math.PI * 2);
@@ -189,7 +197,6 @@
                     ctx.textAlign = 'center';
                     ctx.fillText('$', this.x, this.y + 5);
                 } else {
-                    // Dibujar Enemigo (Ceniza Oscura)
                     ctx.fillStyle = '#334155';
                     ctx.beginPath();
                     ctx.moveTo(this.x, this.y - 20);
@@ -198,7 +205,6 @@
                     ctx.lineTo(this.x - 20, this.y);
                     ctx.closePath();
                     ctx.fill();
-                    // Aura roja
                     ctx.strokeStyle = '#ef4444';
                     ctx.lineWidth = 2;
                     ctx.stroke();
@@ -208,57 +214,38 @@
 
         function spawn() {
             if (gameState !== 'PLAYING') return;
-            
-            if (Math.random() < 0.03) {
-                enemies.push(new Entity('ENEMY'));
-            }
-            if (Math.random() < 0.02) {
-                coins.push(new Entity('COIN'));
-            }
+            if (Math.random() < 0.03) enemies.push(new Entity('ENEMY'));
+            if (Math.random() < 0.02) coins.push(new Entity('COIN'));
         }
 
         function drawPlayer() {
-            // Suavizar movimiento
             player.y += (player.targetY - player.y) * player.speed;
-            
-            // Limites de pantalla
             if (player.y < 20) player.y = 20;
             if (player.y > canvas.height - 20) player.y = canvas.height - 20;
 
-            // Rastro de partículas (fuego)
             particles.push(new Particle(player.x, player.y, '#ff4d00'));
             if (Math.random() > 0.5) particles.push(new Particle(player.x, player.y, '#ffae00'));
 
-            // Dibujar Fénix (Forma de pájaro estilizada con SVG logic)
             ctx.save();
             ctx.translate(player.x, player.y);
-            
-            // Alas con oscilación
             const wingWobble = Math.sin(Date.now() * 0.01) * 10;
-            ctx.fillStyle = '#dc2626'; // Rojo oscuro
+            ctx.fillStyle = '#dc2626';
             ctx.beginPath();
             ctx.moveTo(0, 0);
             ctx.quadraticCurveTo(-20, -30 + wingWobble, -40, 0);
             ctx.fill();
-            
-            // Cuerpo
-            ctx.fillStyle = '#ea580c'; // Naranja quemado
+            ctx.fillStyle = '#ea580c';
             ctx.beginPath();
             ctx.ellipse(0, 0, 20, 12, 0, 0, Math.PI * 2);
             ctx.fill();
-            
-            // Cabeza
             ctx.fillStyle = '#f97316';
             ctx.beginPath();
             ctx.arc(15, -5, 10, 0, Math.PI * 2);
             ctx.fill();
-            
-            // Ojo
             ctx.fillStyle = 'black';
             ctx.beginPath();
             ctx.arc(18, -7, 2, 0, Math.PI * 2);
             ctx.fill();
-            
             ctx.restore();
         }
 
@@ -271,32 +258,25 @@
 
         function gameLoop() {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // Dibujar fondo estrellado simple
             ctx.fillStyle = '#0f172a';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             if (gameState === 'PLAYING') {
                 spawn();
 
-                // Actualizar partículas
                 particles.forEach((p, i) => {
                     p.update();
                     p.draw();
                     if (p.life <= 0) particles.splice(i, 1);
                 });
 
-                // Actualizar enemigos
                 enemies.forEach((e, i) => {
                     e.update();
                     e.draw();
-                    if (checkCollision(player, e)) {
-                        gameOver();
-                    }
+                    if (checkCollision(player, e)) gameOver();
                     if (e.x < -50) enemies.splice(i, 1);
                 });
 
-                // Actualizar monedas
                 coins.forEach((c, i) => {
                     c.update();
                     c.draw();
@@ -316,20 +296,30 @@
         }
 
         function startGame() {
+            // Reiniciar variables
             score = 0;
             scoreEl.innerText = score;
             enemies = [];
             coins = [];
             particles = [];
+            player.y = canvas.height / 2;
+            player.targetY = player.y;
+            
             gameState = 'PLAYING';
             statusScreen.style.display = 'none';
             luckyModal.style.display = 'none';
+
+            // Solo iniciar el loop si no hay uno activo
+            if (!animationId) {
+                gameLoop();
+            }
         }
 
         function gameOver() {
             gameState = 'GAMEOVER';
             statusScreen.style.display = 'block';
             statusMsg.innerText = "¡Oh no! Has tocado las cenizas.";
+            statusMsg.classList.remove('text-orange-500');
             statusMsg.classList.add('text-red-500');
         }
 
@@ -340,8 +330,10 @@
             luckyModal.style.display = 'block';
         }
 
-        // Iniciar el loop
-        gameLoop();
+        // Iniciar el loop principal una sola vez al cargar la página
+        window.onload = () => {
+            gameLoop();
+        };
 
     </script>
 </body>
